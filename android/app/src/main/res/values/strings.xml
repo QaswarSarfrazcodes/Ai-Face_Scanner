@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Face Scanner</string>
+    <string name="facebook_app_id">1577817974005525</string>
+    <string name="fb_login_protocol_scheme">fb1577817974005525</string>
+    <string name="facebook_client_token">4b9b3c481fc0ab800ff7301afd11146f</string>
+</resources>

@@ -1,0 +1,111 @@
+name: ai_face_scanner_application
+description: "AI Face Scanner — AI-powered facial analysis mobile app."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+# ================================================================
+# DEPENDENCIES — packages your app code uses at runtime
+# ================================================================
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Icons
+  cupertino_icons: ^1.0.8
+
+  # SVG image rendering (onboarding illustrations, icons)
+  flutter_svg: ^2.3.0
+
+  # Routing / navigation
+  go_router: ^14.6.3
+
+  # State management (Riverpod)
+  flutter_riverpod: ^2.5.1
+
+  # HTTP client
+  dio: ^5.4.3+1
+
+  # Supabase (Auth, Database, Storage)
+  supabase_flutter: ^2.8.0
+
+  # Deep links (email confirmation / password reset -> open the app)
+  app_links: ^6.3.0
+
+  # Social Authentication (Google, Apple & Facebook native sign-in)
+  google_sign_in: ^6.2.2
+  sign_in_with_apple: ^6.1.1
+  flutter_facebook_auth: ^7.1.1
+  crypto: ^3.0.3
+
+  # Local file paths (used by RemoteAssetCache's on-disk cache)
+  path_provider: ^2.1.4
+
+  # Image picking (camera / gallery)
+  image_picker: ^1.1.2
+
+  # Image cropping (uCrop under the hood)
+  image_cropper: ^12.2.1
+
+  # Runtime permissions (camera, storage)
+  permission_handler: ^11.3.1
+
+  # Ads (Google AdMob rewarded video)
+  google_mobile_ads: ^9.0.0
+
+  # Date formatting (history screen)
+  intl: ^0.19.0
+
+  # Secure token storage (JWT access + refresh tokens)
+  flutter_secure_storage: ^9.2.4
+
+  # Local cache (Hive)
+  hive_flutter: ^1.1.0
+
+  # In-app reviews / ratings
+  in_app_review: ^2.0.8
+
+# ================================================================
+# DEV DEPENDENCIES
+# ================================================================
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  hive_generator: ^2.0.1
+  build_runner: ^2.4.9
+  flutter_launcher_icons: ^0.14.4
+
+# ================================================================
+# FLUTTER-SPECIFIC CONFIG
+# ================================================================
+flutter:
+
+  uses-material-design: true
+
+  assets:
+    - assets/images/
+    - assets/images/onboarding/
+
+  # Uncomment once Poppins .ttf files are added under assets/fonts/
+  # fonts:
+  #   - family: Poppins
+  #     fonts:
+  #       - asset: assets/fonts/Poppins-Regular.ttf
+  #       - asset: assets/fonts/Poppins-Medium.ttf
+  #         weight: 500
+  #       - asset: assets/fonts/Poppins-SemiBold.ttf
+  #         weight: 600
+  #       - asset: assets/fonts/Poppins-Bold.ttf
+  #         weight: 700
+
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  image_path: "assets/images/main_application_icon_for_mobile_screen_home_page.jpeg"
+  adaptive_icon_background: "#0D4F4A"
+  adaptive_icon_foreground: "assets/images/main_application_icon_for_mobile_screen_home_page.jpeg"
+  min_sdk_android: 21
