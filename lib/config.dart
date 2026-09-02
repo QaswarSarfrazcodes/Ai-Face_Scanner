@@ -6,21 +6,6 @@ class SupabaseConfig {
   static const String publishableKey = 'sb_publishable_nnqX0i-aS_SkfWt0HBLHXg_KE5l60rd';
 }
 
-class LuxandConfig {
-  LuxandConfig._();
-  static const String apiToken = String.fromEnvironment(
-    'LUXAND_API_TOKEN',
-    defaultValue: '1a6e0caa94db4e90afec56b665dc8518',
-  );
-  static const bool useForTesting = bool.fromEnvironment(
-    'USE_LUXAND_TEST',
-    defaultValue: false,
-  );
-  static const String baseUrl = 'https://api.luxand.cloud';
-  static const String detectEndpoint = 'https://api.luxand.cloud/photo/detect';
-  static const String similarityEndpoint = 'https://api.luxand.cloud/photo/similarity';
-}
-
 class AssetConstants {
   AssetConstants._();
 

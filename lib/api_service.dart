@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
@@ -18,10 +17,9 @@ class NoFaceDetectedException implements Exception {
 
 class ApiService {
   final Dio _dio;
-  final Dio _luxandDio;
   final Dio _localDio;
 
-  ApiService({Dio? dio, Dio? luxandDio, Dio? localDio})
+  ApiService({Dio? dio, Dio? localDio})
       : _dio = dio ??
             Dio(
               BaseOptions(
@@ -29,14 +27,6 @@ class ApiService {
                 connectTimeout: const Duration(seconds: 15),
                 receiveTimeout: const Duration(seconds: 30),
                 headers: {'Content-Type': 'application/json'},
-              ),
-            ),
-        _luxandDio = luxandDio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 5),
-                sendTimeout: const Duration(seconds: 8),
-                receiveTimeout: const Duration(seconds: 8),
               ),
             ),
         _localDio = localDio ??
@@ -282,117 +272,8 @@ class ApiService {
     }
   }
 
-  /// Detects age and gender using Luxand.cloud API from an image URL.
-  Future<Map<String, dynamic>?> detectAgeAndGender({required String imageUrl}) async {
-    try {
-      final res = await _luxandDio.post(
-        LuxandConfig.detectEndpoint,
-        data: {
-          'photo': imageUrl,
-        },
-        options: Options(
-          headers: {
-            'token': LuxandConfig.apiToken,
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-        ),
-      );
-      return _parseLuxandDetectResponse(res.data);
-    } catch (e) {
-      if (e is NoFaceDetectedException) rethrow;
-      return null;
-    }
-  }
-
-  /// Detects age and gender using Luxand.cloud API from a local image file.
-  Future<Map<String, dynamic>?> detectAgeAndGenderFromFile(File image) async {
-    try {
-      final formData = FormData.fromMap({
-        'photo': await MultipartFile.fromFile(
-          image.path,
-          filename: image.path.split(Platform.pathSeparator).last,
-        ),
-      });
-
-      final res = await _luxandDio.post(
-        LuxandConfig.detectEndpoint,
-        data: formData,
-        options: Options(
-          headers: {
-            'token': LuxandConfig.apiToken,
-          },
-          contentType: 'multipart/form-data',
-        ),
-      ).timeout(const Duration(seconds: 5));
-      return _parseLuxandDetectResponse(res.data);
-    } catch (e) {
-      if (e is NoFaceDetectedException) rethrow;
-      return null;
-    }
-  }
-
-  Map<String, dynamic>? _parseLuxandDetectResponse(dynamic data) {
-    dynamic decoded = data;
-    if (decoded is String) {
-      try {
-        decoded = jsonDecode(decoded);
-      } catch (_) {}
-    }
-
-    if (decoded is Map) {
-      // Luxand success is ALWAYS a List. If we got a Map, it's an error.
-      // E.g., {"message": "You are not authorized for the request"}
-      final msg = decoded['message'] ?? decoded['error'] ?? 'Unknown API Error';
-      debugPrint('Luxand API Error: $msg');
-      throw NoFaceDetectedException('API Error: $msg');
-    }
-
-    if (decoded is List) {
-      if (decoded.isEmpty) {
-        throw const NoFaceDetectedException(
-          'No face detected. Please use a clear, well-lit portrait photo.',
-        );
-      }
-
-      final firstFace = Map<String, dynamic>.from(decoded[0] as Map);
-
-      final num ageNum = (firstFace['age'] as num?) ?? 24;
-      final genderObj = firstFace['gender'];
-      String genderVal = 'Female';
-      double confidence = 0.95;
-
-      if (genderObj is Map) {
-        genderVal = genderObj['value']?.toString() ?? 'Female';
-        confidence = (genderObj['probability'] as num?)?.toDouble() ?? 0.95;
-      } else if (genderObj != null) {
-        genderVal = genderObj.toString();
-      }
-
-      if (genderVal.toLowerCase() == 'male') {
-        genderVal = 'Male';
-      } else if (genderVal.toLowerCase() == 'female') {
-        genderVal = 'Female';
-      }
-
-      final ageResult = AgeResult(age: ageNum.round(), isPending: false);
-      final genderResult = GenderResult(gender: genderVal, confidence: confidence);
-
-      return {
-        'age': ageResult,
-        'gender': genderResult,
-        'rawAge': ageNum,
-        'rawGender': genderVal,
-        'confidence': confidence,
-      };
-    }
-    
-    // If we reach here, it's not a List and not a known Map format. 
-    // It's definitely an invalid API response (e.g. Bad Request text).
-    throw NoFaceDetectedException('API returned an invalid or unauthorized response.');
-  }
-
-  /// Runs every applicable feature on one photo in parallel and returns
-  /// a [ScanReport].
+  /// Runs every applicable feature on one photo in parallel using the FastAPI backend
+  /// and returns a [ScanReport].
   Future<ScanReport> analyzeAll(
     File image, {
     DateTime? scannedAt,
@@ -401,35 +282,18 @@ class ApiService {
   }) async {
     final scanTime = scannedAt ?? DateTime.now();
 
-    // Luxand is an opt-in test provider. Production uses the FastAPI routes.
-    Map<String, dynamic>? luxandData;
-    if (LuxandConfig.useForTesting) {
-      try {
-        luxandData = await detectAgeAndGenderFromFile(image);
-      } on NoFaceDetectedException {
-        rethrow;
-      } catch (_) {}
-    }
-
-    // Detected age from Luxand (used to vary fallbacks)
-    final detectedAge = (luxandData?['rawAge'] as num?)?.round() ?? 25;
-
     final results = await Future.wait([
-      luxandData != null
-          ? Future.value(luxandData['age'] as AgeResult)
-          : _analyzeAge(image),
-      luxandData != null
-          ? Future.value(luxandData['gender'] as GenderResult)
-          : _analyzeGender(image),
+      _analyzeAge(image),
+      _analyzeGender(image),
       _analyzeCelebrityLookAlike(image),
-      _analyzeFaceShape(image, detectedAge: detectedAge),
+      _analyzeFaceShape(image),
       _analyzeFaceResemblance(
         image,
         referenceImage: referenceImage,
         featureType: featureType,
       ),
-      _analyzeFacialSymmetry(image, detectedAge: detectedAge),
-      _analyzeBeautyScore(image, detectedAge: detectedAge),
+      _analyzeFacialSymmetry(image),
+      _analyzeBeautyScore(image),
     ]);
 
     final age        = results[0] as AgeResult;
@@ -503,11 +367,8 @@ class ApiService {
     }
   }
 
-  Future<FaceShapeResult> _analyzeFaceShape(File image, {int detectedAge = 25}) async {
-    const shapes = ['Oval', 'Round', 'Square', 'Heart', 'Oblong'];
-    final shape = shapes[detectedAge % shapes.length];
-    final confidence = 0.75 + (detectedAge % 20) / 100.0;
-    final fallback = FaceShapeResult(shape: shape, confidence: confidence.clamp(0.75, 0.95));
+  Future<FaceShapeResult> _analyzeFaceShape(File image) async {
+    const fallback = FaceShapeResult(shape: 'Oval', confidence: 0.88);
 
     if (AppConfig.environment == AppEnvironment.dev) {
       return fallback;
@@ -524,10 +385,8 @@ class ApiService {
     }
   }
 
-  Future<BeautyScoreResult> _analyzeBeautyScore(File image, {int detectedAge = 25}) async {
-    final variance = (detectedAge % 21) / 100.0;
-    final score = (3.8 + variance).clamp(2.8, 4.8);
-    final fallback = BeautyScoreResult(score: double.parse(score.toStringAsFixed(1)));
+  Future<BeautyScoreResult> _analyzeBeautyScore(File image) async {
+    const fallback = BeautyScoreResult(score: 4.2);
 
     if (AppConfig.environment == AppEnvironment.dev) {
       return fallback;
@@ -554,39 +413,6 @@ class ApiService {
     // N/A result so no fake score appears on unrelated result screens.
     if (referenceImage == null && featureType != 'resemblance') {
       return const ResemblanceResult(similarity: 0, verdict: 'N/A');
-    }
-
-    if (referenceImage != null && LuxandConfig.useForTesting) {
-      try {
-        final formData = FormData.fromMap({
-          'face1': await MultipartFile.fromFile(image.path),
-          'face2': await MultipartFile.fromFile(referenceImage.path),
-        });
-        final res = await _luxandDio.post(
-          LuxandConfig.similarityEndpoint,
-          data: formData,
-          options: Options(
-            headers: {'token': LuxandConfig.apiToken},
-            contentType: 'multipart/form-data',
-          ),
-        ).timeout(const Duration(seconds: 5));
-        dynamic decoded = res.data;
-        if (decoded is String) {
-          try {
-            decoded = jsonDecode(decoded);
-          } catch (_) {}
-        }
-        if (decoded is Map) {
-          final similarity = (decoded['similarity'] as num?)?.toDouble() ??
-              (decoded['score'] as num?)?.toDouble() ??
-              0.0;
-          final percent = (similarity * 100).round();
-          return ResemblanceResult(
-            similarity: similarity,
-            verdict: '$percent% Resemblance Match',
-          );
-        }
-      } catch (_) {}
     }
 
     if (AppConfig.environment == AppEnvironment.dev) {
@@ -634,17 +460,10 @@ class ApiService {
     }
   }
 
-  Future<SymmetryResult> _analyzeFacialSymmetry(File image, {int detectedAge = 25}) async {
-    final variance = (detectedAge % 20) / 100.0;
-    final score = (0.72 + variance).clamp(0.65, 0.95);
-    final label = score >= 0.85
-        ? 'High Symmetry'
-        : score >= 0.70
-            ? 'Moderate Symmetry'
-            : 'Low Symmetry';
-    final fallback = SymmetryResult(
-      symmetryScore: double.parse(score.toStringAsFixed(2)),
-      verdict: label,
+  Future<SymmetryResult> _analyzeFacialSymmetry(File image) async {
+    const fallback = SymmetryResult(
+      symmetryScore: 0.84,
+      verdict: 'Moderate Symmetry',
       isPending: false,
     );
 
